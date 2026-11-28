@@ -117,6 +117,9 @@ function ruleHtml(r, i) {
     <label class="field"><span>Link regex (optional): only queue links matching this</span>
       <input type="text" data-f="linkRegex" value="${esc(r.linkRegex)}" spellcheck="false" placeholder="e.g. /status/\\d+"></label>
     <div class="err" data-err="linkRegex"></div>
+    <label class="field"><span>Never queue links matching (optional): these always open normally</span>
+      <input type="text" data-f="skipRegex" value="${esc(r.skipRegex)}" spellcheck="false" placeholder="e.g. /i/redirect|/settings"></label>
+    <div class="err" data-err="skipRegex"></div>
     <label class="block"><input type="checkbox" data-f="sameSiteOnly" ${r.sameSiteOnly !== false ? 'checked' : ''}> Links that go to <b>other sites</b> open normally (only queue links that stay on this site)</label>
     <div class="row"><label><b>Order</b> <select data-f="order">${orders}</select></label></div>
     <div class="field"><span>What adds a link to the queue</span><div class="trig">${trig}</div></div>
@@ -131,7 +134,7 @@ function renderRules() {
 
 function validateCard(card) {
   const r = rules[Number(card.dataset.i)];
-  for (const f of ['pageRegex', 'linkRegex']) {
+  for (const f of ['pageRegex', 'linkRegex', 'skipRegex']) {
     const err = regexError(r[f]);
     card.querySelector(`[data-f=${f}]`).classList.toggle('bad', !!err);
     card.querySelector(`[data-err=${f}]`).textContent = err ? 'Invalid regex: ' + err : '';

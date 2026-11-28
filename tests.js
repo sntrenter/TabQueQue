@@ -1,7 +1,7 @@
 // Pure tests (no browser APIs). Run from the manager's Tests tab, or in Node:  node run-tests.mjs
 import {
   presetRegex, findRule, linkAllowed, addItem, pickNext, popOrder, makeNext, shouldBypass, regexError,
-  defaultRule, normalizeUrl, compileRegex, sameSite,
+  defaultRule, normalizeUrl, compileRegex, sameSite, unwrapRedirect,
 } from './lib.js';
 
 export function runPureTests() {
@@ -67,6 +67,24 @@ export function runPureTests() {
     const legacy = { ...rule }; delete legacy.sameSiteOnly;
     eq(linkAllowed(legacy, 'https://t.co/abc', page), false, 'rules saved before the option existed default to on');
     eq(sameSite('https://a.test/', 'not a url'), false, 'bad url');
+  });
+  test("X's /i/redirect wrapper is judged by its destination (bio and profile-URL links)", () => {
+    const rule = defaultRule({});
+    const page = 'https://x.com/EnviVR';
+    const wrapped = 'https://x.com/i/redirect?url=' + encodeURIComponent('https://example.com/site');
+    eq(unwrapRedirect(wrapped), 'https://example.com/site', 'unwrap');
+    eq(unwrapRedirect('https://x.com/alice/status/1'), 'https://x.com/alice/status/1', 'normal links untouched');
+    eq(unwrapRedirect('https://x.com/i/redirect?url=javascript:alert(1)'), 'https://x.com/i/redirect?url=javascript:alert(1)', 'non-web destination ignored');
+    eq(linkAllowed(rule, wrapped, page), false, 'wrapped external link opens normally');
+    const inner = 'https://x.com/i/redirect?url=' + encodeURIComponent('https://x.com/alice/status/9');
+    eq(linkAllowed(rule, inner, page), true, 'wrapped link that stays on x.com is still queueable');
+  });
+  test('Never-queue regex: matching links always open normally, even on the same site', () => {
+    const rule = defaultRule({ skipRegex: '/settings|/i/redirect' });
+    const page = 'https://x.com/home';
+    eq(linkAllowed(rule, 'https://x.com/settings/profile', page), false, 'settings');
+    eq(linkAllowed(rule, 'https://x.com/alice/status/1', page), true, 'normal link still queued');
+    eq(linkAllowed(defaultRule({ skipRegex: '(' }), 'https://x.com/a', page), true, 'invalid skip regex is ignored');
   });
   test('Queue: duplicates (tracking params, twitter vs x.com) are ignored', () => {
     let q = [];

@@ -14,6 +14,14 @@
   const hostOf = (u) => { try { return new URL(u, location.href).hostname.toLowerCase().replace(/^www\./, '').replace(/(^|\.)twitter\.com$/, '$1x.com'); } catch { return ''; } };
   const sameSite = (a, b) => { const x = hostOf(a), y = hostOf(b); return !!x && !!y && (x === y || x.endsWith('.' + y) || y.endsWith('.' + x)); };
 
+  const unwrap = (u) => {
+    try {
+      const x = new URL(u, location.href);
+      if (hostOf(x.href) === 'x.com' && x.pathname === '/i/redirect') { const d = x.searchParams.get('url'); if (d && /^https?:/i.test(d)) return d; }
+    } catch { /* ignore */ }
+    return u;
+  };
+
   window.open = function (url, target, features) {
     try {
       const el = document.documentElement;
@@ -25,7 +33,10 @@
         let linkOk = true;
         const lr = el.getAttribute('data-tqq-lr');
         if (lr) { try { linkOk = new RegExp(lr, 'i').test(abs); } catch { linkOk = true; } }
-        if (el.getAttribute('data-tqq-ss') === '1' && !sameSite(location.href, abs)) linkOk = false; // links to other sites open normally
+        const dest = unwrap(abs);
+        if (el.getAttribute('data-tqq-ss') === '1' && !sameSite(location.href, dest)) linkOk = false; // links to other sites open normally
+        const sr = el.getAttribute('data-tqq-sr');
+        if (sr) { try { const re = new RegExp(sr, 'i'); if (re.test(abs) || re.test(dest)) linkOk = false; } catch { /* bad regex: ignore */ } }
         if (active && abs && /^https?:/i.test(abs) && !popup && !sameTab && linkOk) {
           window.postMessage({ __tqq: 1, type: 'open', url: abs }, location.origin);
           return stub();

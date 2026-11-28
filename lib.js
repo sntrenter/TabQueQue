@@ -80,9 +80,25 @@ export function sameSite(a, b) {
   return !!x && !!y && (x === y || x.endsWith('.' + y) || y.endsWith('.' + x));
 }
 
+// X sends some links (bio and profile-URL links, flagged links) through https://x.com/i/redirect?url=<real destination>.
+// That wrapper is on x.com, but the link really leaves the site, so judge it by where it goes.
+export function unwrapRedirect(href) {
+  try {
+    const u = new URL(href);
+    if (siteHost(href) === 'x.com' && u.pathname === '/i/redirect') {
+      const d = u.searchParams.get('url');
+      if (d && /^https?:/i.test(d)) return d;
+    }
+  } catch { /* not a URL */ }
+  return href;
+}
+
 // pageUrl is the page the click happened on. Rules saved before sameSiteOnly existed behave as "on".
 export function linkAllowed(rule, href, pageUrl) {
-  if (rule && rule.sameSiteOnly !== false && pageUrl && !sameSite(pageUrl, href)) return false;
+  const dest = unwrapRedirect(href);
+  if (rule && rule.sameSiteOnly !== false && pageUrl && !sameSite(pageUrl, dest)) return false;
+  const skip = compileRegex(rule && rule.skipRegex);
+  if (skip && (skip.test(String(href || '')) || skip.test(String(dest || '')))) return false; // "never queue" list wins
   const re = compileRegex(rule && rule.linkRegex);
   return !re || re.test(String(href || ''));
 }
@@ -101,6 +117,7 @@ export function defaultRule(over = {}) {
     enabled: true,
     pageRegex: '',
     linkRegex: '',
+    skipRegex: '', // links matching this are never queued (they open normally)
     sameSiteOnly: true, // links that leave the site (e.g. the t.co link in a tweet) open normally
     order: 'fifo',
     triggers: { middle: true, modified: true, blank: true, scripted: true },

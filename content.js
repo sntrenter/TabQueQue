@@ -51,9 +51,20 @@
   const hostOf = (u) => { try { return new URL(u, location.href).hostname.toLowerCase().replace(/^www\./, '').replace(/(^|\.)twitter\.com$/, '$1x.com'); } catch { return ''; } };
   const sameSite = (a, b) => { const x = hostOf(a), y = hostOf(b); return !!x && !!y && (x === y || x.endsWith('.' + y) || y.endsWith('.' + x)); };
   const sameOnly = (rule) => rule.sameSiteOnly !== false;
+  // x.com/i/redirect?url=<dest> is X's wrapper for some bio/profile links: judge it by the destination. Keep in sync with lib.js
+  const unwrap = (u) => {
+    try {
+      const x = new URL(u, location.href);
+      if (hostOf(x.href) === 'x.com' && x.pathname === '/i/redirect') { const d = x.searchParams.get('url'); if (d && /^https?:/i.test(d)) return d; }
+    } catch { /* ignore */ }
+    return u;
+  };
   // Links that leave the site (a tweet's t.co link, say) are never queued: you clicked them to go there.
   const linkOk = (rule, href) => {
-    if (sameOnly(rule) && !sameSite(location.href, href)) return false;
+    const dest = unwrap(href);
+    if (sameOnly(rule) && !sameSite(location.href, dest)) return false;
+    const skip = compile(rule.skipRegex);
+    if (skip && (skip.test(href) || skip.test(dest))) return false;
     const re = compile(rule.linkRegex);
     return !re || re.test(href);
   };
@@ -68,6 +79,7 @@
     el.setAttribute('data-tqq', on ? '1' : '0');
     el.setAttribute('data-tqq-lr', on && r.linkRegex ? r.linkRegex : '');
     el.setAttribute('data-tqq-ss', on && sameOnly(r) ? '1' : '');
+    el.setAttribute('data-tqq-sr', on && r.skipRegex ? r.skipRegex : '');
   }
   ['pointerdown', 'mousedown', 'keydown', 'touchstart'].forEach((t) => window.addEventListener(t, syncFlag, true));
 
