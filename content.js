@@ -51,6 +51,12 @@
   const hostOf = (u) => { try { return new URL(u, location.href).hostname.toLowerCase().replace(/^www\./, '').replace(/(^|\.)twitter\.com$/, '$1x.com'); } catch { return ''; } };
   const sameSite = (a, b) => { const x = hostOf(a), y = hostOf(b); return !!x && !!y && (x === y || x.endsWith('.' + y) || y.endsWith('.' + x)); };
   const sameOnly = (rule) => rule.sameSiteOnly !== false;
+  // Links inside elements matching the rule's CSS selector (e.g. an x.com profile's bio) are never queued.
+  const inSkip = (rule, el) => {
+    const sel = typeof rule.skipSelector === 'string' ? rule.skipSelector.trim() : '';
+    if (!sel || !el || !el.closest) return false;
+    try { return !!el.closest(sel); } catch { return false; }
+  };
   // x.com/i/redirect?url=<dest> is X's wrapper for some bio/profile links: judge it by the destination. Keep in sync with lib.js
   const unwrap = (u) => {
     try {
@@ -60,7 +66,8 @@
     return u;
   };
   // Links that leave the site (a tweet's t.co link, say) are never queued: you clicked them to go there.
-  const linkOk = (rule, href) => {
+  const linkOk = (rule, href, el) => {
+    if (inSkip(rule, el)) return false;
     const dest = unwrap(href);
     if (sameOnly(rule) && !sameSite(location.href, dest)) return false;
     const skip = compile(rule.skipRegex);
@@ -75,7 +82,7 @@
     const el = document.documentElement;
     if (!el) return;
     const r = currentRule();
-    const on = !!(r && r.triggers && r.triggers.scripted && !(e && bypass(e)));
+    const on = !!(r && r.triggers && r.triggers.scripted && !(e && bypass(e)) && !(e && inSkip(r, e.target)));
     el.setAttribute('data-tqq', on ? '1' : '0');
     el.setAttribute('data-tqq-lr', on && r.linkRegex ? r.linkRegex : '');
     el.setAttribute('data-tqq-ss', on && sameOnly(r) ? '1' : '');
@@ -145,7 +152,7 @@
     const a = linkOf(e);
     if (!a || !wanted(a)) return;
     const rule = currentRule();
-    if (!rule || bypass(e) || !(rule.triggers && rule.triggers.middle) || !linkOk(rule, a.href)) return;
+    if (!rule || bypass(e) || !(rule.triggers && rule.triggers.middle) || !linkOk(rule, a.href, a)) return;
     take(e, rule, a);
   }, true);
 
@@ -154,7 +161,7 @@
     const a = linkOf(e);
     if (!a || !wanted(a)) return;
     const rule = currentRule();
-    if (!rule || bypass(e) || !linkOk(rule, a.href)) return;
+    if (!rule || bypass(e) || !linkOk(rule, a.href, a)) return;
     const t = rule.triggers || {};
     const mod = e.ctrlKey || e.metaKey;
     const blank = !!a.target && !/^_(self|parent|top)$/i.test(a.target);

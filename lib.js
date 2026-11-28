@@ -15,6 +15,9 @@ export const DEFAULT_SETTINGS = {
 
 export const QUEUE_CAP = 5000;
 
+// x.com profile header: bio, website link, location/join-date row. Links in these always open normally.
+export const X_SKIP_SELECTOR = '[data-testid="UserDescription"], [data-testid="UserUrl"], [data-testid="UserProfileHeader_Items"]';
+
 export function makeId() {
   return Date.now().toString(36).padStart(9, '0') + Math.random().toString(36).slice(2, 8);
 }
@@ -118,6 +121,7 @@ export function defaultRule(over = {}) {
     pageRegex: '',
     linkRegex: '',
     skipRegex: '', // links matching this are never queued (they open normally)
+    skipSelector: '', // links inside page elements matching this CSS selector are never queued
     sameSiteOnly: true, // links that leave the site (e.g. the t.co link in a tweet) open normally
     order: 'fifo',
     triggers: { middle: true, modified: true, blank: true, scripted: true },
@@ -137,6 +141,16 @@ export function presetRegex(domain, kind, path = '') {
     return front + host + '/' + escapeRegex(p);
   }
   return front + host + '(/|$|\\?|#)'; // whole site
+}
+
+// Fill in fields that older saved rules don't have. x.com rules get the profile-header exclusion.
+export function migrateRules(rules) {
+  return (rules || []).map((r) => {
+    const m = { ...r };
+    if (typeof m.skipRegex !== 'string') m.skipRegex = '';
+    if (typeof m.skipSelector !== 'string') m.skipSelector = /twitter|\bx\\?\.com/i.test(String(m.pageRegex || '')) ? X_SKIP_SELECTOR : '';
+    return m;
+  });
 }
 
 // ---------- Queue operations ----------

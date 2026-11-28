@@ -1,6 +1,6 @@
 // TabQueQue service worker. Holds no state in memory: rules, queues and settings live in chrome.storage.local.
 // Every change to a queue goes through one lock, so rapid-fire middle-clicks can't overwrite each other.
-import { DEFAULT_SETTINGS, defaultRule, presetRegex, findRule, addItem, pickNext, makeNext, makeId } from './lib.js';
+import { DEFAULT_SETTINGS, X_SKIP_SELECTOR, defaultRule, presetRegex, findRule, addItem, pickNext, makeNext, makeId, migrateRules } from './lib.js';
 
 const MANAGER = chrome.runtime.getURL('manager.html');
 
@@ -33,7 +33,7 @@ function buildMenus(paused) {
 chrome.runtime.onInstalled.addListener(async (d) => {
   const v = await chrome.storage.local.get(['rules', 'settings', 'queues']);
   const w = {};
-  if (!Array.isArray(v.rules)) w.rules = [defaultRule({ name: 'x.com (whole site)', pageRegex: presetRegex('x.com', 'site') })];
+  if (!Array.isArray(v.rules)) w.rules = [defaultRule({ name: 'x.com (whole site)', pageRegex: presetRegex('x.com', 'site'), skipSelector: X_SKIP_SELECTOR })];
   if (!v.settings) w.settings = { ...DEFAULT_SETTINGS };
   if (!v.queues) w.queues = {};
   if (Object.keys(w).length) await chrome.storage.local.set(w);
@@ -42,6 +42,14 @@ chrome.runtime.onInstalled.addListener(async (d) => {
   refreshActive();
 });
 chrome.runtime.onStartup.addListener(() => refreshActive());
+
+// Rules saved by older versions (or restored from an old backup) get any new fields filled in. Runs whenever the worker starts.
+locked(async () => {
+  const v = await chrome.storage.local.get('rules');
+  if (!Array.isArray(v.rules)) return;
+  const migrated = migrateRules(v.rules);
+  if (JSON.stringify(migrated) !== JSON.stringify(v.rules)) await chrome.storage.local.set({ rules: migrated });
+}).catch(() => {});
 
 async function openManager(hash = '') {
   const all = await chrome.tabs.query({});

@@ -1,5 +1,5 @@
 // Manager page: queues, rules editor, settings, self-tests.
-import { DEFAULT_SETTINGS, ORDERS, TRIGGER_LABELS, defaultRule, presetRegex, regexError, findRule, popOrder, makeId } from './lib.js';
+import { DEFAULT_SETTINGS, ORDERS, TRIGGER_LABELS, X_SKIP_SELECTOR, defaultRule, presetRegex, regexError, findRule, popOrder, makeId, migrateRules } from './lib.js';
 import { runPureTests } from './tests.js';
 
 const $ = (id) => document.getElementById(id);
@@ -120,6 +120,10 @@ function ruleHtml(r, i) {
     <label class="field"><span>Never queue links matching (optional): these always open normally</span>
       <input type="text" data-f="skipRegex" value="${esc(r.skipRegex)}" spellcheck="false" placeholder="e.g. /i/redirect|/settings"></label>
     <div class="err" data-err="skipRegex"></div>
+    <label class="field"><span>Never queue links inside page elements matching (CSS selector, optional)</span>
+      <input type="text" data-f="skipSelector" value="${esc(r.skipSelector)}" spellcheck="false" placeholder='e.g. [data-testid="UserDescription"]'></label>
+    <div class="row small"><button data-act="skipsel-x">Use x.com profile preset</button><span class="muted">bio, website and header links on profiles always open normally</span></div>
+    <div class="err" data-err="skipSelector"></div>
     <label class="block"><input type="checkbox" data-f="sameSiteOnly" ${r.sameSiteOnly !== false ? 'checked' : ''}> Links that go to <b>other sites</b> open normally (only queue links that stay on this site)</label>
     <div class="row"><label><b>Order</b> <select data-f="order">${orders}</select></label></div>
     <div class="field"><span>What adds a link to the queue</span><div class="trig">${trig}</div></div>
@@ -132,12 +136,17 @@ function renderRules() {
   runUrlTest();
 }
 
+function selectorError(sel) {
+  if (!String(sel || '').trim()) return '';
+  try { document.createDocumentFragment().querySelector(sel); return ''; } catch (e) { return String((e && e.message) || e); }
+}
+
 function validateCard(card) {
   const r = rules[Number(card.dataset.i)];
-  for (const f of ['pageRegex', 'linkRegex', 'skipRegex']) {
-    const err = regexError(r[f]);
+  for (const f of ['pageRegex', 'linkRegex', 'skipRegex', 'skipSelector']) {
+    const err = f === 'skipSelector' ? selectorError(r[f]) : regexError(r[f]);
     card.querySelector(`[data-f=${f}]`).classList.toggle('bad', !!err);
-    card.querySelector(`[data-err=${f}]`).textContent = err ? 'Invalid regex: ' + err : '';
+    card.querySelector(`[data-err=${f}]`).textContent = err ? 'Invalid ' + (f === 'skipSelector' ? 'selector' : 'regex') + ': ' + err : '';
   }
 }
 
@@ -178,6 +187,8 @@ $('rules').addEventListener('click', async (e) => {
     if (!confirm(`Delete rule "${r.name}"?` + (n ? `\n\nIts ${n} queued links will be dropped too.` : ''))) return;
     rules.splice(i, 1);
     await send({ type: 'queue-op', op: 'drop', ruleId: r.id });
+  } else if (act === 'skipsel-x') {
+    r.skipSelector = X_SKIP_SELECTOR;
   } else if (act.startsWith('preset-')) {
     const domain = card.querySelector('[data-p=domain]').value.trim();
     const path = card.querySelector('[data-p=path]').value.trim();
@@ -233,7 +244,7 @@ $('import').addEventListener('change', async (e) => {
     const d = JSON.parse(await f.text());
     if (d.format !== 'tabqueque' || !Array.isArray(d.rules)) throw new Error('Not a TabQueQue backup file');
     if (!confirm(`Replace your current rules, settings and queues with this file (${d.rules.length} rules)?`)) return;
-    await chrome.storage.local.set({ rules: d.rules, settings: { ...DEFAULT_SETTINGS, ...(d.settings || {}) }, queues: d.queues || {} });
+    await chrome.storage.local.set({ rules: migrateRules(d.rules), settings: { ...DEFAULT_SETTINGS, ...(d.settings || {}) }, queues: d.queues || {} });
     $('io-status').textContent = 'Imported.';
   } catch (err) { $('io-status').textContent = 'Import failed: ' + (err && err.message); }
 });

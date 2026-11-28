@@ -1,7 +1,7 @@
 // Pure tests (no browser APIs). Run from the manager's Tests tab, or in Node:  node run-tests.mjs
 import {
   presetRegex, findRule, linkAllowed, addItem, pickNext, popOrder, makeNext, shouldBypass, regexError,
-  defaultRule, normalizeUrl, compileRegex, sameSite, unwrapRedirect,
+  defaultRule, normalizeUrl, compileRegex, sameSite, unwrapRedirect, migrateRules, X_SKIP_SELECTOR, presetRegex as preset,
 } from './lib.js';
 
 export function runPureTests() {
@@ -85,6 +85,18 @@ export function runPureTests() {
     eq(linkAllowed(rule, 'https://x.com/settings/profile', page), false, 'settings');
     eq(linkAllowed(rule, 'https://x.com/alice/status/1', page), true, 'normal link still queued');
     eq(linkAllowed(defaultRule({ skipRegex: '(' }), 'https://x.com/a', page), true, 'invalid skip regex is ignored');
+  });
+  test('Migration: old rules gain the new fields; x.com rules get the profile-header exclusion', () => {
+    const old = [
+      { id: 'a', name: 'x', enabled: true, pageRegex: presetRegex('x.com', 'site'), order: 'fifo', triggers: {} },
+      { id: 'b', name: 'r', enabled: true, pageRegex: presetRegex('reddit.com', 'site'), order: 'fifo', triggers: {} },
+      { id: 'c', name: 'kept', enabled: true, pageRegex: presetRegex('x.com', 'site'), skipSelector: '.mine', skipRegex: '/z', order: 'fifo', triggers: {} },
+    ];
+    const m = migrateRules(old);
+    eq(m[0].skipSelector, X_SKIP_SELECTOR, 'x.com rule'); eq(m[0].skipRegex, '', 'skipRegex default');
+    eq(m[1].skipSelector, '', 'other site');
+    eq(m[2].skipSelector, '.mine', 'existing values kept'); eq(m[2].skipRegex, '/z', 'existing regex kept');
+    eq(JSON.stringify(migrateRules(m)), JSON.stringify(m), 'idempotent');
   });
   test('Queue: duplicates (tracking params, twitter vs x.com) are ignored', () => {
     let q = [];
