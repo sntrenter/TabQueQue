@@ -1,0 +1,97 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <title>TabQueQue</title>
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <link rel="stylesheet" href="manager.css">
+</head>
+<body>
+<header>
+  <h1>TabQueQue</h1>
+  <nav id="nav">
+    <a href="#queues" data-view="queues">Queues</a>
+    <a href="#rules" data-view="rules">Rules</a>
+    <a href="#settings" data-view="settings">Settings</a>
+    <a href="#tests" data-view="tests">Tests</a>
+  </nav>
+  <div id="stats" class="muted"></div>
+</header>
+
+<main>
+  <!-- QUEUES -->
+  <section id="view-queues" hidden>
+    <p class="muted">Links caught on your rule sites wait here. Click the toolbar icon on a matching site to pop the next one into that tab.</p>
+    <div id="queues"></div>
+  </section>
+
+  <!-- RULES -->
+  <section id="view-rules" hidden>
+    <div class="card">
+      <b>Test a URL</b> <span class="muted">to see which rule would catch it (first enabled match wins, top to bottom)</span>
+      <input id="test-url" type="text" spellcheck="false" placeholder="https://x.com/home">
+      <div id="test-result" class="muted"></div>
+    </div>
+    <div id="rules"></div>
+    <div class="row"><button id="add-rule" class="primary">Add rule</button></div>
+    <div class="card muted">
+      <b>Regex quick reference</b> (case-insensitive, tested against the full page URL)
+      <ul>
+        <li><code>^https?://(www\.)?example\.com/</code> everything on a site</li>
+        <li><code>^https?://example\.com/?$</code> homepage only (the presets build these for you)</li>
+        <li><code>example\.com/(news|blog)/</code> only some sections</li>
+        <li>Link regex (optional) limits <i>which links</i> get queued, e.g. <code>/status/\d+</code> for tweet links only.</li>
+      </ul>
+    </div>
+  </section>
+
+  <!-- SETTINGS -->
+  <section id="view-settings" hidden>
+    <div class="card">
+      <b>Clicking the toolbar icon…</b>
+      <label class="block"><input type="radio" name="clickAction" value="navigate"> turns the current tab into the next queued link (default)</label>
+      <label class="block"><input type="radio" name="clickAction" value="newtab"> opens the next queued link in a new tab beside this one</label>
+      <label class="block"><input type="radio" name="clickAction" value="manager"> opens this manager page</label>
+      <p class="muted">On a page that matches no rule, clicking the icon opens the Queues page. Right-click the icon for "pop into a new tab", this manager, and pause.</p>
+    </div>
+    <div class="card">
+      <b>Override key</b>
+      <p class="muted">Hold it while clicking and the link opens normally instead of joining the queue.</p>
+      <select id="set-override">
+        <option value="shift">Shift (so Shift+middle-click opens a normal tab)</option>
+        <option value="alt">Alt</option>
+        <option value="none">None</option>
+      </select>
+    </div>
+    <div class="card">
+      <label class="block"><input type="checkbox" id="set-toast"> show a small "Queued" message on the page</label>
+      <label class="block"><input type="checkbox" id="set-paused"> pause TabQueQue (every link opens normally)</label>
+    </div>
+    <div class="card">
+      <b>Keyboard shortcut</b>
+      <p class="muted">Default <code>Alt+Shift+Q</code> pops the next link, same as clicking the icon. Rebind it at <code>brave://extensions/shortcuts</code>.</p>
+      <button id="open-shortcuts">Open shortcut settings</button>
+    </div>
+    <div class="card">
+      <b>Backup</b>
+      <p class="muted">Rules, settings and queued links as one JSON file.</p>
+      <div class="row">
+        <button id="export">Export…</button>
+        <label class="file">Import… <input type="file" id="import" accept=".json,application/json"></label>
+        <span id="io-status" class="muted"></span>
+      </div>
+    </div>
+  </section>
+
+  <!-- TESTS -->
+  <section id="view-tests" hidden>
+    <div class="card">
+      <div class="row"><button id="run-tests" class="primary">Run self-tests</button>
+        <span class="muted">Rule matching, presets, ordering, duplicates, override key, and a real storage round-trip.</span></div>
+      <pre id="test-out"></pre>
+    </div>
+  </section>
+</main>
+<script type="module" src="manager.js"></script>
+</body>
+</html>

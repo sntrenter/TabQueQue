@@ -1,0 +1,88 @@
+// Pure tests (no browser APIs). Run from the manager's Tests tab, or in Node:  node run-tests.mjs
+import {
+  presetRegex, findRule, linkAllowed, addItem, pickNext, popOrder, makeNext, shouldBypass, regexError,
+  defaultRule, normalizeUrl, compileRegex,
+} from './lib.js';
+
+export function runPureTests() {
+  const results = [];
+  const test = (name, fn) => {
+    try { fn(); results.push({ name, ok: true }); } catch (e) { results.push({ name, ok: false, error: String((e && e.message) || e) }); }
+  };
+  const eq = (a, b, m) => { if (a !== b) throw new Error(`${m || 'expected equal'}: got ${JSON.stringify(a)}, wanted ${JSON.stringify(b)}`); };
+  const re = (src, url) => { const r = compileRegex(src); if (!r) throw new Error('bad regex ' + src); return r.test(url); };
+
+  test('Preset: whole site (x.com also covers twitter.com, not look-alikes)', () => {
+    const p = presetRegex('x.com', 'site');
+    eq(re(p, 'https://x.com/home'), true, 'x.com/home');
+    eq(re(p, 'https://www.x.com/'), true, 'www.x.com');
+    eq(re(p, 'https://mobile.twitter.com/a/status/1'), true, 'mobile.twitter.com');
+    eq(re(p, 'https://max.com/'), false, 'max.com');
+    eq(re(p, 'https://x.com.evil.test/'), false, 'x.com.evil.test');
+    eq(re(p, 'https://example.com/x.com/'), false, 'path containing x.com');
+  });
+  test('Preset: homepage only', () => {
+    const p = presetRegex('reddit.com', 'home');
+    eq(re(p, 'https://www.reddit.com/'), true, 'root');
+    eq(re(p, 'https://reddit.com'), true, 'bare host');
+    eq(re(p, 'https://reddit.com/?feed=home'), true, 'with query');
+    eq(re(p, 'https://www.reddit.com/r/rust'), false, 'subpage');
+  });
+  test('Preset: path prefix', () => {
+    const p = presetRegex('reddit.com', 'path', '/r/rust');
+    eq(re(p, 'https://www.reddit.com/r/rust/comments/abc'), true, 'inside');
+    eq(re(p, 'https://www.reddit.com/r/python'), false, 'sibling');
+  });
+  test('Rules: first enabled match wins; disabled rules are skipped', () => {
+    const a = defaultRule({ id: 'a', name: 'A', pageRegex: 'example\\.com/news', enabled: false });
+    const b = defaultRule({ id: 'b', name: 'B', pageRegex: 'example\\.com' });
+    const c = defaultRule({ id: 'c', name: 'C', pageRegex: 'example\\.com/news' });
+    eq(findRule([a, b, c], 'https://example.com/news/1').id, 'b', 'priority order');
+    eq(findRule([a, c, b], 'https://example.com/news/1').id, 'c', 'reordered');
+    eq(findRule([a], 'https://example.com/news/1'), null, 'only disabled');
+  });
+  test('Regex: invalid and empty patterns never match; error text is reported', () => {
+    eq(findRule([defaultRule({ pageRegex: '(' })], 'https://a.test/'), null, 'invalid');
+    eq(findRule([defaultRule({ pageRegex: '' })], 'https://a.test/'), null, 'empty');
+    eq(regexError('(') !== '', true, 'error text');
+    eq(regexError('a+'), '', 'valid');
+  });
+  test('Link regex filters which links are queued', () => {
+    const r = defaultRule({ linkRegex: '/status/\\d+' });
+    eq(linkAllowed(r, 'https://x.com/a/status/12'), true);
+    eq(linkAllowed(r, 'https://x.com/a'), false);
+    eq(linkAllowed(defaultRule({}), 'https://anything.test/'), true, 'empty link regex allows all');
+  });
+  test('Queue: duplicates (tracking params, twitter vs x.com) are ignored', () => {
+    let q = [];
+    q = addItem(q, { id: '1', url: 'https://twitter.com/Al/status/5?s=20', addedAt: 1 }).queue;
+    const r = addItem(q, { id: '2', url: 'https://x.com/al/status/5', addedAt: 2 });
+    eq(r.dup, true, 'dup'); eq(r.count, 1, 'count');
+    eq(addItem(q, { id: '3', url: 'https://x.com/al/status/6', addedAt: 3 }).count, 2, 'different tweet');
+    eq(normalizeUrl('https://www.a.test/p/?utm_source=z&k=1#h'), 'a.test/p?k=1', 'normalize');
+  });
+  test('Queue: cap drops the oldest', () => {
+    let q = [];
+    for (let i = 1; i <= 5; i++) q = addItem(q, { id: 'i' + i, url: 'https://a.test/' + i, addedAt: i }, 3).queue;
+    eq(q.map((x) => x.id).join(','), 'i3,i4,i5');
+  });
+  test('Order: FIFO takes oldest, LIFO takes newest, random is injectable', () => {
+    const q = [{ id: 'b', addedAt: 20 }, { id: 'a', addedAt: 10 }, { id: 'c', addedAt: 30 }];
+    eq(pickNext(q, 'fifo').id, 'a'); eq(pickNext(q, 'lifo').id, 'c');
+    eq(pickNext(q, 'random', () => 0).id, 'b'); eq(pickNext(q, 'random', () => 0.99).id, 'c');
+    eq(pickNext([], 'fifo'), null, 'empty');
+    eq(popOrder(q, 'fifo').map((x) => x.id).join(''), 'abc'); eq(popOrder(q, 'lifo').map((x) => x.id).join(''), 'cba');
+  });
+  test('Order: "pop this next" works for FIFO and LIFO', () => {
+    const q = [{ id: 'a', addedAt: 10 }, { id: 'b', addedAt: 20 }, { id: 'c', addedAt: 30 }];
+    eq(pickNext(makeNext(q, 'c', 'fifo'), 'fifo').id, 'c', 'fifo');
+    eq(pickNext(makeNext(q, 'a', 'lifo'), 'lifo').id, 'a', 'lifo');
+  });
+  test('Override key: shift by default, alt or none when chosen', () => {
+    eq(shouldBypass({ override: 'shift' }, { shiftKey: true }), true);
+    eq(shouldBypass({ override: 'shift' }, { altKey: true }), false);
+    eq(shouldBypass({ override: 'alt' }, { altKey: true }), true);
+    eq(shouldBypass({ override: 'none' }, { shiftKey: true, altKey: true }), false);
+  });
+  return results;
+}

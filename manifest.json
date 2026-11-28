@@ -1,0 +1,35 @@
+{
+  "manifest_version": 3,
+  "name": "TabQueQue",
+  "version": "0.1.0",
+  "description": "For problem sites: instead of opening another tab, add the link to a queue. Click the icon to pop the next one.",
+  "permissions": ["storage", "unlimitedStorage", "tabs", "contextMenus"],
+  "background": { "service_worker": "background.js", "type": "module" },
+  "content_scripts": [
+    {
+      "matches": ["http://*/*", "https://*/*"],
+      "js": ["content.js"],
+      "run_at": "document_start",
+      "all_frames": false
+    },
+    {
+      "matches": ["http://*/*", "https://*/*"],
+      "js": ["main.js"],
+      "run_at": "document_start",
+      "world": "MAIN",
+      "all_frames": false
+    }
+  ],
+  "action": {
+    "default_title": "TabQueQue",
+    "default_icon": { "16": "icons/icon16.png", "48": "icons/icon48.png", "128": "icons/icon128.png" }
+  },
+  "icons": { "16": "icons/icon16.png", "48": "icons/icon48.png", "128": "icons/icon128.png" },
+  "options_page": "manager.html#rules",
+  "commands": {
+    "pop": {
+      "suggested_key": { "default": "Alt+Shift+Q" },
+      "description": "Pop the next link from this site's queue"
+    }
+  }
+}
