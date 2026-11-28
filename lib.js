@@ -64,7 +64,25 @@ export function findRule(rules, url) {
   return null;
 }
 
-export function linkAllowed(rule, href) {
+function siteHost(u) {
+  try {
+    return new URL(u).hostname.toLowerCase().replace(/^www\./, '').replace(/(^|\.)twitter\.com$/, '$1x.com');
+  } catch {
+    return '';
+  }
+}
+
+// Same site = same host, or one is a subdomain of the other. twitter.com counts as x.com.
+// (content.js and main.js carry a copy of this logic because content scripts can't import modules. Keep them in sync.)
+export function sameSite(a, b) {
+  const x = siteHost(a);
+  const y = siteHost(b);
+  return !!x && !!y && (x === y || x.endsWith('.' + y) || y.endsWith('.' + x));
+}
+
+// pageUrl is the page the click happened on. Rules saved before sameSiteOnly existed behave as "on".
+export function linkAllowed(rule, href, pageUrl) {
+  if (rule && rule.sameSiteOnly !== false && pageUrl && !sameSite(pageUrl, href)) return false;
   const re = compileRegex(rule && rule.linkRegex);
   return !re || re.test(String(href || ''));
 }
@@ -83,6 +101,7 @@ export function defaultRule(over = {}) {
     enabled: true,
     pageRegex: '',
     linkRegex: '',
+    sameSiteOnly: true, // links that leave the site (e.g. the t.co link in a tweet) open normally
     order: 'fifo',
     triggers: { middle: true, modified: true, blank: true, scripted: true },
     ...over,

@@ -10,6 +10,10 @@
   // closed:true stops "wait until the popup closes" polling loops.
   const stub = () => ({ closed: true, close() {}, focus() {}, blur() {}, postMessage() {}, location: { href: '' } });
 
+  // Keep in sync with lib.js
+  const hostOf = (u) => { try { return new URL(u, location.href).hostname.toLowerCase().replace(/^www\./, '').replace(/(^|\.)twitter\.com$/, '$1x.com'); } catch { return ''; } };
+  const sameSite = (a, b) => { const x = hostOf(a), y = hostOf(b); return !!x && !!y && (x === y || x.endsWith('.' + y) || y.endsWith('.' + x)); };
+
   window.open = function (url, target, features) {
     try {
       const el = document.documentElement;
@@ -21,6 +25,7 @@
         let linkOk = true;
         const lr = el.getAttribute('data-tqq-lr');
         if (lr) { try { linkOk = new RegExp(lr, 'i').test(abs); } catch { linkOk = true; } }
+        if (el.getAttribute('data-tqq-ss') === '1' && !sameSite(location.href, abs)) linkOk = false; // links to other sites open normally
         if (active && abs && /^https?:/i.test(abs) && !popup && !sameTab && linkOk) {
           window.postMessage({ __tqq: 1, type: 'open', url: abs }, location.origin);
           return stub();

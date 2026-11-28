@@ -47,7 +47,16 @@
     return null;
   }
   const bypass = (e) => (settings.override === 'shift' && e.shiftKey) || (settings.override === 'alt' && e.altKey);
-  const linkOk = (rule, href) => { const re = compile(rule.linkRegex); return !re || re.test(href); };
+  // Keep hostOf/sameSite in sync with lib.js
+  const hostOf = (u) => { try { return new URL(u, location.href).hostname.toLowerCase().replace(/^www\./, '').replace(/(^|\.)twitter\.com$/, '$1x.com'); } catch { return ''; } };
+  const sameSite = (a, b) => { const x = hostOf(a), y = hostOf(b); return !!x && !!y && (x === y || x.endsWith('.' + y) || y.endsWith('.' + x)); };
+  const sameOnly = (rule) => rule.sameSiteOnly !== false;
+  // Links that leave the site (a tweet's t.co link, say) are never queued: you clicked them to go there.
+  const linkOk = (rule, href) => {
+    if (sameOnly(rule) && !sameSite(location.href, href)) return false;
+    const re = compile(rule.linkRegex);
+    return !re || re.test(href);
+  };
 
   // main.js (page world) can't see our rules, so we publish "should window.open be queued right now?" as attributes.
   // Refreshed at the start of every user gesture, which always precedes a click-triggered window.open().
@@ -58,6 +67,7 @@
     const on = !!(r && r.triggers && r.triggers.scripted && !(e && bypass(e)));
     el.setAttribute('data-tqq', on ? '1' : '0');
     el.setAttribute('data-tqq-lr', on && r.linkRegex ? r.linkRegex : '');
+    el.setAttribute('data-tqq-ss', on && sameOnly(r) ? '1' : '');
   }
   ['pointerdown', 'mousedown', 'keydown', 'touchstart'].forEach((t) => window.addEventListener(t, syncFlag, true));
 

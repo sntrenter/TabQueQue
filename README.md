@@ -12,6 +12,7 @@ For problem sites: instead of opening another tab, the link goes into a queue. C
 
 - **Rules** decide where TabQueQue is active. Each rule has a *page regex* tested against the full URL of the page you're on, so you can target a whole site, only the homepage, or only a section. Presets build the regex for you, and the **Test a URL** box shows which rule would catch a URL. The first enabled rule that matches wins, so order is priority.
 - **What gets queued** is chosen per rule: middle-click, Ctrl/Cmd-click, links that open a new tab (`target=_blank`), and scripted `window.open()` calls made right after a click. An optional *link regex* limits which links are queued (for example only `/status/\d+` on x.com).
+- **Links that leave the site open normally** by default (a per-rule checkbox). On x.com that means the link inside a tweet goes straight to its site, while links to other tweets and profiles are queued. `twitter.com` counts as `x.com`, and subdomains count as the same site.
 - **Override:** hold **Shift** (or Alt, or nothing, in Settings) and the link opens normally. Shift+middle-click gives you a regular tab.
 - **Order** is per rule: FIFO (oldest first), LIFO (newest first) or random.
 - **Pop:** click the toolbar icon. The current tab becomes the next link in that site's queue. Settings can change this to "open in a new tab beside this one" or "open the manager". `Alt+Shift+Q` does the same as clicking. Right-click the icon for pop-into-new-tab, the manager, and Pause.

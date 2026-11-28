@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "TabQueQue",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "description": "For problem sites: instead of opening another tab, add the link to a queue. Click the icon to pop the next one.",
   "permissions": ["storage", "unlimitedStorage", "tabs", "contextMenus"],
   "background": { "service_worker": "background.js", "type": "module" },

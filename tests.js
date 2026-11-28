@@ -1,7 +1,7 @@
 // Pure tests (no browser APIs). Run from the manager's Tests tab, or in Node:  node run-tests.mjs
 import {
   presetRegex, findRule, linkAllowed, addItem, pickNext, popOrder, makeNext, shouldBypass, regexError,
-  defaultRule, normalizeUrl, compileRegex,
+  defaultRule, normalizeUrl, compileRegex, sameSite,
 } from './lib.js';
 
 export function runPureTests() {
@@ -52,6 +52,21 @@ export function runPureTests() {
     eq(linkAllowed(r, 'https://x.com/a/status/12'), true);
     eq(linkAllowed(r, 'https://x.com/a'), false);
     eq(linkAllowed(defaultRule({}), 'https://anything.test/'), true, 'empty link regex allows all');
+  });
+  test('Same-site: links that leave the site are not queued (t.co, other domains); same-site and subdomains are', () => {
+    const rule = defaultRule({});
+    const page = 'https://x.com/coah80/status/1';
+    eq(linkAllowed(rule, 'https://t.co/abc123', page), false, 't.co shortlink');
+    eq(linkAllowed(rule, 'https://grandtheftgta.com/', page), false, 'other domain');
+    eq(linkAllowed(rule, 'https://x.com/alice/status/2', page), true, 'same site');
+    eq(linkAllowed(rule, 'https://twitter.com/alice/status/2', page), true, 'twitter.com alias');
+    eq(linkAllowed(rule, 'https://mobile.x.com/alice', page), true, 'subdomain');
+    eq(linkAllowed(rule, 'https://evilx.com/', page), false, 'look-alike host');
+    eq(linkAllowed(rule, 'https://t.co/abc', 'https://x.com/home'), false, 'from the home feed');
+    eq(linkAllowed({ ...rule, sameSiteOnly: false }, 'https://t.co/abc', page), true, 'option off allows external');
+    const legacy = { ...rule }; delete legacy.sameSiteOnly;
+    eq(linkAllowed(legacy, 'https://t.co/abc', page), false, 'rules saved before the option existed default to on');
+    eq(sameSite('https://a.test/', 'not a url'), false, 'bad url');
   });
   test('Queue: duplicates (tracking params, twitter vs x.com) are ignored', () => {
     let q = [];
